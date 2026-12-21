@@ -1,0 +1,4 @@
+*.md
+*.code-workspace
+playwright-report/
+test-results/
