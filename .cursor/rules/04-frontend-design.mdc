@@ -1,0 +1,12 @@
+---
+description: Storya frontend tasarım kalitesi kuralları
+alwaysApply: true
+---
+# Frontend tasarım kalitesi
+- Tasarım tokenları ve yeniden kullanılabilir bileşenleri kullan; benzer ekranlarda farklı desen üretme.
+- Önce küçük ekranı tasarla; geniş ekranlarda içerik genişliğini ve okuma satır uzunluğunu sınırla.
+- Başlık, metin, eylem ve durumlar arasında net görsel hiyerarşi kur; dekorasyon okunabilirliği azaltmasın.
+- Tipografi, boşluk, renk, kenar ve etkileşim durumlarını tutarlı uygula.
+- Animasyonu işlevsel ve kısa tut; prefers-reduced-motion ayarına saygı göster.
+- Form doğrulama, odak sırası ve etkileşim durumlarını tasarım sistemiyle tutarlı yap.
+- Gereksiz bağımlılık veya özel CSS eklemeden önce mevcut bileşenleri genişletmeyi değerlendir.

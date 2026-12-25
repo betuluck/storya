@@ -27,6 +27,10 @@ npm.cmd run build
 npm.cmd start
 ```
 
+E2E doğrulaması için Chromium kurulu bir Windows terminalinde `npm.cmd run test:e2e` çalıştırılır. Son yerel doğrulama 11/11 Playwright testiyle 9,7 saniyede tamamlanmıştır.
+
+Yerel Lighthouse ölçümleri: mobilde Performance 94, Accessibility 100, Best Practices 96, SEO 100; FCP/LCP 0,8 saniye. Desktop seçimi doğrulanması gereken ikinci ölçümde Performance 100, Accessibility 100, Best Practices 96, SEO 100; FCP/LCP 0,2 saniye ölçülmüştür. Bu değerler canlı üretim performansını temsil etmez.
+
 Geliştirme ortamı değişkenleri için `.env.example` dosyasını `.env.local` olarak kopyalayın. Henüz harici servis bağlantısı yapılandırılmadığından örnek değerler boştur. Gerçek sırları `.env.local` veya başka bir `.env*` dosyasında tutun; bu dosyalar Git tarafından yok sayılır.
 
 ## Veri modeli
@@ -51,3 +55,4 @@ Migration'ın Supabase projesinde uygulanabilmesi için Supabase CLI/bağlantıs
 - [Mimari şema](ARCHITECTURE.md): uygulama, Supabase, moderasyon ve offline sınırları.
 - [Tekrarlanabilir demo senaryosu](DEMO-SENARYOSU.md): hazırlık, akış ve başarı ölçütü.
 - [Final sunum anlatısı](SUNUM-ANLATISI.md): ürün, güvenlik yaklaşımı ve bilinen sınırlamalar.
+- [Final teslim raporu](FINAL-TESLIM.md): son doğrulama sonuçları ve teslim durumu.

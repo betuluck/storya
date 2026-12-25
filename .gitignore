@@ -3,7 +3,12 @@ node_modules/
 out/
 build/
 coverage/
+playwright-report/
+test-results/
 .vercel/
+.supabase-cli/
+supabase/.temp/
+faz sohbetleri.docx
 *.tsbuildinfo
 *.log
 .env*

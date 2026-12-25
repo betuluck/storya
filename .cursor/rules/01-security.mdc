@@ -1,0 +1,13 @@
+---
+description: Storya için güvenlik ve mahremiyet kuralları
+alwaysApply: true
+---
+# Güvenlik
+- Her erişim kontrolünü sunucuda uygula; arayüzde buton gizlemek yetki kontrolü değildir.
+- Her veritabanı tablosunda varsayılanı kapalı RLS kullan; yalnız en az yetki veren politikaları aç.
+- Kullanıcı girdisini şema ile doğrula, çıktı bağlamına uygun kodla; SQL'i parametreli kullan.
+- Kimlik bilgisi, servis anahtarı veya kişisel veriyi istemci paketine, loga, örnek dosyaya ya da commit'e koyma.
+- Kimlik doğrulama, rol yükseltme, yayınevi onayı ve yönetici işlemlerinde denetim izi bırak.
+- Rate limit, CSRF/XSS savunması, güvenli oturum/cookie ve dosya türü/boyutu kontrollerini ekle.
+- AI çıktısını güvenilmeyen girdi kabul et; tek başına yayımlama veya yetki kararı verme.
+- Her değişiklikte erişim sınırlarının nasıl korunduğunu ve hassas verinin nerede işlendiğini açıkla.

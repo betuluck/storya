@@ -1,0 +1,107 @@
+import { expect, test } from "@playwright/test";
+
+test("home to explore to reader", async ({ page }) => {
+  await page.goto("/");
+  await expect(page).toHaveTitle(/Storya/i);
+  await page.locator('a[href="/kesfet"]').first().click();
+  await expect(page).toHaveURL(/\/kesfet/);
+  await page.locator('a[href^="/oku/"]').first().click();
+  await expect(page).toHaveURL(/\/oku\//);
+});
+
+test("invalid story id does not crash", async ({ page }) => {
+  const response = await page.goto("/oku/gecersiz-id");
+  expect(response?.status()).toBeLessThan(500);
+  await expect(page.locator("body")).toContainText(/Storya|hik/i);
+});
+
+test("empty studio save shows validation", async ({ page }) => {
+  await page.goto("/studio");
+  await page.getByRole("button", { name: "Taslağı kaydet" }).click();
+  await expect(page.locator(".form-message")).toBeVisible();
+});
+
+test("studio rejects more than 2500 words", async ({ page }) => {
+  await page.goto("/studio");
+  await page.getByLabel("Başlık").fill("Test story");
+  await page.getByLabel("Telif sahibi").fill("Test author");
+  await page
+    .getByLabel("Telif beyanı")
+    .fill("Bu eser test amacıyla özgün olarak hazırlanmıştır.");
+  await page.getByLabel("Metin").fill(Array(2501).fill("kelime").join(" "));
+  await page.getByRole("button", { name: "Taslağı kaydet" }).click();
+  await expect(page.locator(".form-message")).toContainText("2500");
+});
+
+test("studio saves a valid draft", async ({ page }) => {
+  await page.goto("/studio");
+  await page.getByLabel("Başlık").fill("Test story");
+  await page.getByLabel("Telif sahibi").fill("Test author");
+  await page
+    .getByLabel("Telif beyanı")
+    .fill("Bu eser test amacıyla özgün olarak hazırlanmıştır.");
+  await page.getByLabel("Metin").fill("Bu hikaye test amacıyla yazılmıştır.");
+  await page.getByRole("button", { name: "Taslağı kaydet" }).click();
+  await expect(page.locator(".save-status").first()).toContainText(
+    /Kaydedildi/i,
+  );
+  expect(
+    await page.evaluate(() => localStorage.getItem("storya-studio-draft")),
+  ).toContain("Test story");
+});
+
+test("moderation GET is rejected", async ({ request }) => {
+  expect((await request.get("/api/moderation/process")).status()).toBe(405);
+});
+
+test("moderation rejects missing origin", async ({ request }) => {
+  const response = await request.post("/api/moderation/process", { data: {} });
+  expect(response.status()).toBe(403);
+  expect(await response.json()).toEqual({ error: "Invalid request origin" });
+});
+
+test("moderation rejects foreign origin", async ({ request }) => {
+  const response = await request.post("/api/moderation/process", {
+    headers: { origin: "https://evil.example" },
+    data: {},
+  });
+  expect(response.status()).toBe(403);
+});
+
+test("unauthenticated user cannot access administration", async ({ page }) => {
+  await page.goto("/yonetim");
+  await expect(page).toHaveURL(
+    /\/auth\?next=%2Fyonetim|\/auth\?next=\/yonetim/,
+  );
+});
+
+test("configured normal user is denied administration", async ({ page }) => {
+  test.skip(
+    !process.env.E2E_USER_EMAIL || !process.env.E2E_USER_PASSWORD,
+    "E2E user credentials are not configured",
+  );
+  await page.goto("/auth");
+  await page.getByLabel("E-posta").fill(process.env.E2E_USER_EMAIL!);
+  await page.getByLabel("Parola").fill(process.env.E2E_USER_PASSWORD!);
+  await page.getByRole("button", { name: "Giriş yap" }).click();
+  await expect(page).toHaveURL(/\/profil$/);
+  await page.goto("/yonetim");
+  await expect(page).toHaveURL("http://127.0.0.1:3101/");
+});
+
+test("configured admin can open moderation queue", async ({ page }) => {
+  test.skip(
+    !process.env.E2E_ADMIN_EMAIL || !process.env.E2E_ADMIN_PASSWORD,
+    "E2E admin credentials are not configured",
+  );
+  await page.goto("/auth");
+  await page.getByLabel("E-posta").fill(process.env.E2E_ADMIN_EMAIL!);
+  await page.getByLabel("Parola").fill(process.env.E2E_ADMIN_PASSWORD!);
+  await page.getByRole("button", { name: "Giriş yap" }).click();
+  await expect(page).toHaveURL(/\/profil$/);
+  await page.goto("/yonetim");
+  await expect(page).toHaveURL(/\/yonetim$/);
+  await expect(
+    page.getByRole("heading", { name: "İnceleme kuyruğu" }),
+  ).toBeVisible();
+});

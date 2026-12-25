@@ -1,0 +1,11 @@
+---
+description: Storya performans ve hız kuralları
+alwaysApply: true
+---
+# Performans ve hız
+- Sunucu bileşenlerini varsayılan seç; istemci JavaScript'ini yalnız etkileşim gerektiğinde ekle.
+- Sorgularda gereken alanları seç, N+1 istekleri önle, sayfalama ve uygun indeks kullan.
+- Kapakları boyutlandır/sıkıştır; ağır bileşenleri gecikmeli yükle ve büyük listeleri sanallaştırmayı değerlendir.
+- Cache'i yalnız herkese açık/veri kapsamı güvenli içerikte kullan; kullanıcıya özel yanıtı yanlışlıkla paylaşma.
+- Ağ hatası, yavaş bağlantı ve düşük güçlü cihazı hesaba kat; yükleme durumunu kullanıcıya göster.
+- Ölçüm olmadan optimizasyon iddiası kurma; performans etkisini önce/sonra ölçümüyle kaydet.

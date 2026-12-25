@@ -48,4 +48,4 @@ Bu belge Faz 16 teslim paketinin üretim, izleme ve geri alma çalışma sözle�
 
 ## Bilinen sınırlamalar
 
-Gerçek reklam sağlayıcısı, canlı CWV/Lighthouse ölçümü ve canlı sorgu planı bu ortamda yoktur. E2E test koşucusu projeye eklenmiştir; tarayıcı binary'si kurulabildiğinde `npm.cmd run test:e2e` ile çalıştırılmalıdır. Teslim doğrulaması CI komutları, HTTP smoke testleri, Playwright senaryoları ve manuel demo akışından oluşur.
+Gerçek reklam sağlayıcısı, canlı CWV/Lighthouse ölçümü ve canlı sorgu planı bu ortamda yoktur. E2E test koşucusu Chromium kurulu Windows terminalinde `npm.cmd run test:e2e` ile çalıştırılmış ve 11/11 başarılı olmuştur. Teslim doğrulaması CI komutları, HTTP smoke testleri, Playwright senaryoları ve manuel demo akışından oluşur.

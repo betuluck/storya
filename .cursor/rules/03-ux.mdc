@@ -1,0 +1,12 @@
+---
+description: Storya kullanıcı deneyimi ve erişilebilirlik kuralları
+alwaysApply: true
+---
+# Kullanıcı deneyimi
+- Okuyucu için keşfet, devam et, kütüphaneye kaydet ve okumaya dön akışlarını kısa ve anlaşılır tut.
+- Yazar için taslak, kaydedildi, doğrulama hatası, incelemede ve ret durumlarını açıkça göster.
+- Her ekranda yükleniyor, boş, hata ve başarı durumlarını tasarla; hata mesajı düzeltme yolunu söylesin.
+- Mobil kullanım, klavye gezinmesi, görünür odak, etiketli alanlar ve yeterli renk kontrastını koru.
+- Sayfa başına 250 kelime ve bölüm başına 10 sayfa sınırını işlem anında anlaşılır biçimde bildir.
+- Çevrimdışı kullanıcıya neyin erişilebilir olduğunu ve senkronizasyon durumunu belirt; sessiz veri kaybına izin verme.
+- Reklam ve içerik denetimi akışları temel okuma/yazma işini kilitlemesin.
