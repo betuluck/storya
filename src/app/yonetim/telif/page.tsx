@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { AppShell, PageIntro } from "../../components";
 import { createClient } from "../../../lib/supabase/server";
+import ComplaintReviews from "./complaint-reviews";
 
 export default async function CopyrightAdminPage() {
   const supabase = await createClient();
@@ -21,7 +22,8 @@ export default async function CopyrightAdminPage() {
         title="Telif kayıtları"
         description="Şikâyetleri ve eserlerin telif denetim izini incele."
       />
-      <section className="review-list">
+      <ComplaintReviews items={(complaints ?? []).map((row) => { const story = Array.isArray(row.stories) ? row.stories[0] : row.stories; return { id: row.id, contact_email: row.contact_email, reason: row.reason, status: row.status, story_title: story?.title ?? "Bilinmeyen eser" }; })} />
+      {/*
         {(complaints ?? []).length === 0 ? (
           <div className="empty-state">
             <h2>Şikâyet yok</h2>
@@ -45,7 +47,7 @@ export default async function CopyrightAdminPage() {
             );
           })
         )}
-      </section>
+      </section>*/}
     </AppShell>
   );
 }

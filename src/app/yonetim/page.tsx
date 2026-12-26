@@ -35,6 +35,11 @@ export default async function ModerationPage() {
         description="AI yalnızca ön kontrol önerisi üretir; yayın kararı insan incelemesine bağlıdır."
       />
       <ModerationClient initialItems={items} />
+      <div className="review-actions">
+        <a className="button button-secondary" href="/yonetim/yayinevleri">Yayınevi başvuruları</a>
+        <a className="button button-secondary" href="/yonetim/kullanicilar">Kullanıcı ve roller</a>
+        <a className="button button-secondary" href="/yonetim/telif">Telif şikâyetleri</a>
+      </div>
     </AppShell>
   );
 }

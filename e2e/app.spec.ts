@@ -117,3 +117,28 @@ test("configured admin can open moderation queue", async ({ page }) => {
     page.getByRole("heading", { name: "İnceleme kuyruğu" }),
   ).toBeVisible();
 });
+
+test("configured normal user can open profile and publisher application", async ({ page }) => {
+  test.skip(!process.env.E2E_USER_EMAIL || !process.env.E2E_USER_PASSWORD, "E2E user credentials are not configured");
+  await page.goto("/auth");
+  await page.getByLabel("E-posta").fill(process.env.E2E_USER_EMAIL!);
+  await page.getByLabel("Parola").fill(process.env.E2E_USER_PASSWORD!);
+  await page.getByRole("button", { name: "Giriş yap" }).click();
+  await expect(page).toHaveURL(/\/profil$/);
+  await expect(page.getByLabel("Görünen ad")).toBeVisible();
+  await page.goto("/yayinevi");
+  await expect(page.getByRole("heading", { name: "Yayınevi başvurusu" })).toBeVisible();
+});
+
+test("configured admin can open management sections", async ({ page }) => {
+  test.skip(!process.env.E2E_ADMIN_EMAIL || !process.env.E2E_ADMIN_PASSWORD, "E2E admin credentials are not configured");
+  await page.goto("/auth");
+  await page.getByLabel("E-posta").fill(process.env.E2E_ADMIN_EMAIL!);
+  await page.getByLabel("Parola").fill(process.env.E2E_ADMIN_PASSWORD!);
+  await page.getByRole("button", { name: "Giriş yap" }).click();
+  await expect(page).toHaveURL(/\/profil$/);
+  for (const route of ["/yonetim/yayinevleri", "/yonetim/kullanicilar", "/yonetim/telif"]) {
+    await page.goto(route);
+    await expect(page.locator("main")).toBeVisible();
+  }
+});

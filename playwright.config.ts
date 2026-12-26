@@ -2,6 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 // Playwright itself does not load Next.js' .env.local automatically.
 // Load local E2E credentials for the optional authenticated checks.
+process.loadEnvFile?.(".env.local");
 const e2eOverrides = {
   NEXT_PUBLIC_SUPABASE_URL: process.env.E2E_SUPABASE_URL,
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: process.env.E2E_SUPABASE_PUBLISHABLE_KEY,
@@ -10,7 +11,6 @@ const e2eOverrides = {
   E2E_ADMIN_EMAIL: process.env.E2E_ADMIN_EMAIL,
   E2E_ADMIN_PASSWORD: process.env.E2E_ADMIN_PASSWORD,
 };
-process.loadEnvFile?.(".env.local");
 for (const [key, value] of Object.entries(e2eOverrides)) {
   if (value) process.env[key] = value;
 }

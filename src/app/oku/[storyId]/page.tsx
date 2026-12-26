@@ -6,6 +6,7 @@ import { AppShell } from "../../components";
 import { readerPages, defaultReaderPages } from "@/lib/reader-data";
 import { createClient } from "@/lib/supabase/client";
 import { AdSlot } from "../../ad-slot";
+import CopyrightComplaintForm from "./copyright-complaint-form";
 
 const storyTitles: Record<string, string> = {
   "sample-001": "Kayıp Pusula",
@@ -364,14 +365,7 @@ export default function ReaderPage({
             <button className="button button-primary" onClick={submitComment}>
               Yorum gönder
             </button>
-            <button
-              className="button button-secondary"
-              onClick={() =>
-                alert("Bildirim alındı. İnceleme kuyruğuna eklenecek.")
-              }
-            >
-              Uygunsuz içeriği bildir
-            </button>
+            <CopyrightComplaintForm storyId={storyId} />
           </div>
         </section>
       </main>

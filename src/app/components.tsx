@@ -60,6 +60,7 @@ export function AppShell({
     { href: "/studio", label: "Stüdyo", icon: "studio" as const },
     { href: "/profil", label: "Profil", icon: "profile" as const },
     { href: "/yonetim", label: "Yönetim", icon: "studio" as const },
+    { href: "/yayinevi", label: "Yayınevi", icon: "studio" as const },
   ];
 
   return (
