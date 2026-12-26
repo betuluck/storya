@@ -126,17 +126,28 @@ export function StoryCard({
   author,
   category,
   progress,
+  coverUrl,
 }: {
   id?: string;
   title: string;
   author: string;
   category: string;
   progress?: number;
+  coverUrl?: string | null;
 }) {
   return (
     <article className="story-card" data-story-id={id}>
-      <div className="story-cover" aria-hidden="true">
-        <span>{title.charAt(0)}</span>
+      <div
+        className="story-cover"
+        aria-label={`${title} kapak görseli`}
+        role={coverUrl ? "img" : undefined}
+        style={
+          coverUrl
+            ? { backgroundImage: `url(${coverUrl})` }
+            : undefined
+        }
+      >
+        {!coverUrl && <span>{title.charAt(0)}</span>}
       </div>
       <div className="story-card-body">
         <span className="category">{category}</span>

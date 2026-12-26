@@ -4,6 +4,7 @@ export type SampleStory = {
   author: string;
   category: string;
   updatedAt: string;
+  coverUrl?: string | null;
   progress?: number;
   saved?: boolean;
 };

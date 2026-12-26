@@ -50,6 +50,18 @@ test("studio saves a valid draft", async ({ page }) => {
   ).toContain("Test story");
 });
 
+test("studio can add and switch chapters", async ({ page }) => {
+  await page.goto("/studio");
+  await page.getByRole("button", { name: /Yeni bölüm/i }).click();
+  await expect(page.getByRole("button", { name: /Bölüm 2/i })).toBeVisible();
+  await page.getByRole("button", { name: /Bölüm 2/i }).click();
+  await page.getByLabel("Bölüm başlığı").fill("İkinci bölüm");
+  await page.getByLabel("Metin").fill("İkinci bölüm içeriği");
+  await page.getByRole("button", { name: /Bölüm 1/i }).click();
+  await page.getByRole("button", { name: /Bölüm 2|İkinci bölüm/i }).click();
+  await expect(page.getByLabel("Metin")).toHaveValue("İkinci bölüm içeriği");
+});
+
 test("moderation GET is rejected", async ({ request }) => {
   expect((await request.get("/api/moderation/process")).status()).toBe(405);
 });

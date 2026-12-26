@@ -1,5 +1,5 @@
 -- Faz 14: linked production şemasındaki fonksiyon lint hatalarını düzeltir.
-create or replace function public.submit_story_for_review(story_id uuid)
+create or replace function public.submit_story_for_review(p_story_id uuid)
 returns public.content_reviews
 language plpgsql
 security definer
@@ -10,13 +10,13 @@ declare
 begin
   update public.stories
   set status = 'pending_review'
-  where public.stories.id = submit_story_for_review.story_id
+  where public.stories.id = p_story_id
     and author_profile_id = auth.uid()
     and status in ('draft', 'rejected');
   if not found then raise exception 'Story cannot be submitted'; end if;
 
   insert into public.content_reviews(story_id)
-  values (submit_story_for_review.story_id)
+  values (p_story_id)
   on conflict (story_id) where human_decision is null
   do update set ai_status = 'queued', updated_at = now()
   returning * into review;

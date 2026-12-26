@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { AppShell } from "../../components";
 import { readerPages, defaultReaderPages } from "@/lib/reader-data";
 import { createClient } from "@/lib/supabase/client";
@@ -25,14 +25,52 @@ export default function ReaderPage({
   const [comments, setComments] = useState<Record<string, string[]>>({});
   const [saved, setSaved] = useState(false);
   const [saveMessage, setSaveMessage] = useState("");
+  const [pages, setPages] = useState(readerPages["sample-001"] ?? defaultReaderPages);
+  const [storyTitle, setStoryTitle] = useState("Hikâye");
+  const [loadMessage, setLoadMessage] = useState("");
 
   useEffect(() => {
     params.then(({ storyId: id }) => setStoryId(id));
   }, [params]);
-  const pages = useMemo(
-    () => readerPages[storyId] ?? defaultReaderPages,
-    [storyId],
-  );
+  useEffect(() => {
+    const demoPages = readerPages[storyId] ?? defaultReaderPages;
+    window.setTimeout(() => {
+      setPages(demoPages);
+      setStoryTitle(storyTitles[storyId] ?? "Hikâye");
+      setLoadMessage("");
+    }, 0);
+    if (!/^[0-9a-f-]{36}$/i.test(storyId)) return;
+    const loadStory = async () => {
+      const supabase = createClient();
+      const { data: story } = await supabase
+        .from("stories")
+        .select("title")
+        .eq("id", storyId)
+        .eq("status", "published")
+        .maybeSingle();
+      const { data: chapters, error } = await supabase
+        .from("chapters")
+        .select("id, title, position, pages(id, content, position)")
+        .eq("story_id", storyId)
+        .eq("status", "published")
+        .order("position");
+      if (error || !story || !chapters?.length) {
+        setLoadMessage("Bu hikâye bulunamadı veya henüz yayınlanmadı.");
+        return;
+      }
+      const loadedPages = chapters.flatMap((chapter) => {
+        const chapterPages = (chapter.pages as unknown as { id: string; content: string; position: number }[] | null) ?? [];
+        return chapterPages
+          .sort((a, b) => a.position - b.position)
+          .map((item) => ({ id: item.id, title: chapter.title, content: item.content, chapterId: chapter.id }));
+      });
+      if (loadedPages.length) {
+        setPages(loadedPages);
+        setStoryTitle(story.title);
+      }
+    };
+    void loadStory();
+  }, [storyId]);
   const progress = Math.round(((page + 1) / pages.length) * 100);
   const pageId = pages[page]?.id ?? pages[0].id;
 
@@ -42,6 +80,24 @@ export default function ReaderPage({
       const restoredPage = Math.min(Number(saved), pages.length - 1);
       window.setTimeout(() => setPage(restoredPage), 0);
     }
+  }, [storyId, pages]);
+  useEffect(() => {
+    if (!/^[0-9a-f-]{36}$/i.test(storyId)) return;
+    const loadProgress = async () => {
+      const { data: { user } } = await createClient().auth.getUser();
+      if (!user) return;
+      const { data } = await createClient()
+        .from("reading_progress")
+        .select("page_id, progress_percent")
+        .eq("profile_id", user.id)
+        .eq("story_id", storyId)
+        .is("page_id", null)
+        .maybeSingle();
+      if (!data) return;
+      const restored = Math.round((Number(data.progress_percent) / 100) * pages.length) - 1;
+      setPage(Math.max(0, Math.min(restored, pages.length - 1)));
+    };
+    void loadProgress();
   }, [storyId, pages.length]);
 
   useEffect(() => {
@@ -66,6 +122,24 @@ export default function ReaderPage({
       setSaved(Boolean(data));
     };
     void loadSaved();
+  }, [storyId]);
+  useEffect(() => {
+    if (!/^[0-9a-f-]{36}$/i.test(storyId)) return;
+    const loadComments = async () => {
+      const { data } = await createClient()
+        .from("comments")
+        .select("page_id, body")
+        .eq("story_id", storyId)
+        .eq("status", "published")
+        .order("created_at", { ascending: true });
+      const grouped: Record<string, string[]> = {};
+      for (const item of data ?? []) {
+        if (!item.page_id) continue;
+        grouped[item.page_id] = [...(grouped[item.page_id] ?? []), item.body];
+      }
+      setComments(grouped);
+    };
+    void loadComments();
   }, [storyId]);
   useEffect(() => {
     localStorage.setItem(`storya-progress-${storyId}`, String(page));
@@ -119,6 +193,7 @@ export default function ReaderPage({
       const payload = {
         profile_id: user.id,
         story_id: storyId,
+        chapter_id: pages[Math.max(...queued)]?.chapterId ?? null,
         page_id: null,
         progress_percent: progressPercent,
         updated_at: new Date().toISOString(),
@@ -134,16 +209,36 @@ export default function ReaderPage({
     void sync();
     window.addEventListener("online", sync);
     return () => window.removeEventListener("online", sync);
-  }, [storyId, pages.length]);
+  }, [storyId, pages]);
 
-  function submitComment() {
+  async function submitComment() {
     const body = comment.trim();
     if (!body) return;
+    if (/^[0-9a-f-]{36}$/i.test(storyId)) {
+      const supabase = createClient();
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        setSaveMessage("Yorum yapmak için giriş yapmalısın.");
+        return;
+      }
+      const { error } = await supabase.from("comments").insert({
+        story_id: storyId,
+        page_id: pageId,
+        profile_id: user.id,
+        body,
+        status: "published",
+      });
+      if (error) {
+        setSaveMessage("Yorum gönderilemedi.");
+        return;
+      }
+    }
     setComments((current) => ({
       ...current,
       [pageId]: [...(current[pageId] ?? []), body],
     }));
     setComment("");
+    setSaveMessage("Yorum gönderildi.");
   }
 
   async function toggleSaved() {
@@ -225,7 +320,7 @@ export default function ReaderPage({
           </label>
         </div>
         <article className="reader-page" style={{ fontSize }}>
-          <span className="eyebrow">{storyTitles[storyId] ?? "Hikâye"}</span>
+          <span className="eyebrow">{storyTitle}</span>
           <h1>{pages[page].title}</h1>
           <p>{pages[page].content}</p>
           <div className="reader-navigation">
@@ -248,6 +343,7 @@ export default function ReaderPage({
             </button>
           </div>
         </article>
+        {loadMessage && <p className="form-message" role="alert">{loadMessage}</p>}
         {(page + 1) % 2 === 0 && page < pages.length - 1 && (
           <AdSlot storyId={storyId} page={page + 1} />
         )}

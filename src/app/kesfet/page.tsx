@@ -1,8 +1,9 @@
 import { AppShell, PageIntro } from "../components";
-import { sampleStories } from "@/lib/sample-data";
+import { getPublishedStories } from "@/lib/story-catalog";
 import { ExploreClient } from "./explore-client";
 
-export default function ExplorePage() {
+export default async function ExplorePage() {
+  const stories = await getPublishedStories();
   return (
     <AppShell title="Keşfet">
       <PageIntro
@@ -10,7 +11,7 @@ export default function ExplorePage() {
         eyebrow="Keşfet"
         title="Sana özel seçimler"
       />
-      <ExploreClient stories={sampleStories} />
+      <ExploreClient stories={stories} />
     </AppShell>
   );
 }

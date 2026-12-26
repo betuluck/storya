@@ -2,6 +2,7 @@ export type ReaderPage = {
   id: string;
   title: string;
   content: string;
+  chapterId?: string;
 };
 
 export const readerPages: Record<string, ReaderPage[]> = {
