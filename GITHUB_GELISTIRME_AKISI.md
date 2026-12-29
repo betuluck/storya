@@ -7,7 +7,7 @@ Bu dosya C adımının GitHub üzerinden çalışma koşulunu projede uygulanabi
 - [ ] GitHub'da `storya` adlı public/private depo oluştur; öğretmen public istiyorsa public seç.
 - [ ] `.env`, anahtarlar, gerçek kullanıcı verisi ve build çıktıları için `.gitignore` hazırla.
 - [ ] README'ye proje amacı, teknoloji sürümleri, yerel kurulum ve çalıştırma adımlarını yaz.
-- [ ] `ROADMAP.md`, `faz-1.md`…`faz-16.md` ve `.cursor/rules/` dosyalarını repoya ekle.
+- [ ] `ROADMAP.md`, `fazlar/faz-1.md`…`fazlar/faz-16.md` ve `.cursor/rules/` dosyalarını repoya ekle.
 - [ ] İlk commit'i `docs: add 16-phase Storya roadmap and AI rules` mesajıyla gönder ve GitHub'a push et.
 - [ ] Repo URL'sini proje raporuna/teslim dosyasına ekle.
 

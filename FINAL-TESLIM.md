@@ -28,7 +28,7 @@ npm.cmd start
 - `ARCHITECTURE.md` — mimari şema ve sistem sınırları
 - `DEMO-SENARYOSU.md` — tekrarlanabilir demo akışı
 - `SUNUM-ANLATISI.md` — final sunum metni
-- `FAZ-16-RAPORU.md` — Faz 16 sonuç raporu
+- `fazlar/FAZ-16-RAPORU.md` — Faz 16 sonuç raporu
 - `supabase/migrations/` — sıralı veritabanı migration'ları
 - `.github/workflows/ci.yml` — CI doğrulama akışı
 
