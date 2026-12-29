@@ -8,7 +8,11 @@ export default async function ProfilePage() {
     data: { user },
   } = await supabase.auth.getUser();
   const { data: profile } = user
-    ? await supabase.from("profiles").select("display_name").eq("id", user.id).maybeSingle()
+    ? await supabase
+        .from("profiles")
+        .select("display_name")
+        .eq("id", user.id)
+        .maybeSingle()
     : { data: null };
   return (
     <AppShell title="Profil">
@@ -31,7 +35,13 @@ export default async function ProfilePage() {
         </dl>
         {user ? (
           <>
-            <ProfileForm initialName={profile?.display_name ?? user.email?.split("@")[0] ?? "Storya kullanıcısı"} />
+            <ProfileForm
+              initialName={
+                profile?.display_name ??
+                user.email?.split("@")[0] ??
+                "Storya kullanıcısı"
+              }
+            />
             <SignOutButton />
           </>
         ) : (

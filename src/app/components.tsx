@@ -128,6 +128,7 @@ export function StoryCard({
   category,
   progress,
   coverUrl,
+  coverPosition = "50% 50%",
 }: {
   id?: string;
   title: string;
@@ -135,6 +136,7 @@ export function StoryCard({
   category: string;
   progress?: number;
   coverUrl?: string | null;
+  coverPosition?: string;
 }) {
   return (
     <article className="story-card" data-story-id={id}>
@@ -144,7 +146,10 @@ export function StoryCard({
         role={coverUrl ? "img" : undefined}
         style={
           coverUrl
-            ? { backgroundImage: `url(${coverUrl})` }
+            ? {
+                backgroundImage: `url(${coverUrl})`,
+                backgroundPosition: coverPosition,
+              }
             : undefined
         }
       >

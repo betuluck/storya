@@ -2,6 +2,7 @@
 import { useMemo, useState } from "react";
 import { StoryCard } from "../components";
 import type { SampleStory } from "@/lib/sample-data";
+import { BOOK_CATEGORIES } from "@/lib/categories";
 
 export function ExploreClient({
   stories,
@@ -12,7 +13,7 @@ export function ExploreClient({
   const [sort, setSort] = useState("newest");
   const categories = [
     "Tümü",
-    ...new Set(stories.map((story) => story.category)),
+    ...new Set([...BOOK_CATEGORIES, ...stories.map((story) => story.category)]),
   ];
   const filtered = useMemo(
     () =>
@@ -64,3 +65,4 @@ export function ExploreClient({
     </>
   );
 }
+

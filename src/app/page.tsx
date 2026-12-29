@@ -4,7 +4,9 @@ import { getPublishedStories } from "@/lib/story-catalog";
 
 export default async function Home() {
   const stories = await getPublishedStories();
-  const continueStory = stories.find((story) => story.progress && story.progress > 0);
+  const continueStory = stories.find(
+    (story) => story.progress && story.progress > 0,
+  );
   return (
     <AppShell title="Ana sayfa">
       <PageIntro
@@ -18,7 +20,10 @@ export default async function Home() {
           <h2 id="continue-title">Kayıp Pusula</h2>
           <p>Son okuduğun sayfaya dön.</p>
         </div>
-        <Link className="button button-primary" href={`/oku/${continueStory?.id ?? stories[0]?.id ?? "sample-001"}`}>
+        <Link
+          className="button button-primary"
+          href={`/oku/${continueStory?.id ?? stories[0]?.id ?? "sample-001"}`}
+        >
           Devam et
         </Link>
       </section>
@@ -28,10 +33,9 @@ export default async function Home() {
           <Link href="/kesfet">Tümünü gör</Link>
         </div>
         <div className="story-grid">
-          {stories.slice(0, 4)
-            .map((story) => (
-              <StoryCard key={story.id} {...story} />
-            ))}
+          {stories.slice(0, 4).map((story) => (
+            <StoryCard key={story.id} {...story} />
+          ))}
         </div>
       </section>
       <section aria-labelledby="saved-title">

@@ -2,9 +2,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { AppShell, PageIntro } from "../components";
 import { createClient } from "../../lib/supabase/client";
+import { BOOK_CATEGORIES } from "@/lib/categories";
 const KEY = "storya-studio-draft";
 const CLOUD_KEY = "storya-cloud-draft-id";
-const categories = ["Fantastik", "Bilim Kurgu", "Romantik", "Gizem", "Macera"];
+const categories = BOOK_CATEGORIES;
 type Draft = {
   title: string;
   category: string;
@@ -15,7 +16,12 @@ type Draft = {
   declarationType: "original" | "licensed" | "public_domain" | "translation";
   declarationText: string;
 };
-type DraftSummary = { id: string; title: string; updated_at: string };
+type DraftSummary = {
+  id: string;
+  title: string;
+  updated_at: string;
+  status?: string;
+};
 type ChapterDraft = { title: string; content: string };
 const empty: Draft = {
   title: "",
@@ -28,8 +34,17 @@ const empty: Draft = {
   declarationText: "",
 };
 const words = (s: string) => (s.trim() ? s.trim().split(/\s+/).length : 0);
+const createUploadId = () =>
+  typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 export default function StudioPage() {
-  const [draft, setDraft] = useState<Draft>(() => {
+  const [draft, setDraft] = useState<Draft>(empty);
+  /*
+   * localStorage is loaded after hydration so the server and client render
+   * the same initial markup.
+   */
+  /*
       if (typeof window === "undefined") return empty;
       const saved = window.localStorage.getItem(KEY);
       if (!saved) return empty;
@@ -39,8 +54,13 @@ export default function StudioPage() {
         window.localStorage.removeItem(KEY);
         return empty;
       }
-    }),
-    [status, setStatus] = useState(() =>
+    }),*/
+  const [status, setStatus] = useState("Henüz kaydedilmedi");
+  const [preview, setPreview] = useState(false);
+  const [submission, setSubmission] = useState("Taslak · gizli");
+  const [submitting, setSubmitting] = useState(false);
+  const [errors, setErrors] = useState<string[]>([]);
+    /* [status, setStatus] = useState(() =>
       typeof window !== "undefined" && window.localStorage.getItem(KEY)
         ? "Kayıtlı taslak yüklendi"
         : "Henüz kaydedilmedi",
@@ -48,17 +68,40 @@ export default function StudioPage() {
     [preview, setPreview] = useState(false),
     [submission, setSubmission] = useState("Taslak · gizli"),
     [submitting, setSubmitting] = useState(false),
-    [errors, setErrors] = useState<string[]>([]);
+    [errors, setErrors] = useState<string[]>([]); */
   const [drafts, setDrafts] = useState<DraftSummary[]>([]);
   const [coverFile, setCoverFile] = useState<File | null>(null);
-  const [chapterDrafts, setChapterDrafts] = useState<ChapterDraft[]>([{ title: empty.chapterTitle, content: empty.content }]);
+  const [coverPosition, setCoverPosition] = useState("50% 50%");
+  const [chapterDrafts, setChapterDrafts] = useState<ChapterDraft[]>([
+    { title: empty.chapterTitle, content: empty.content },
+  ]);
   const [activeChapter, setActiveChapter] = useState(0);
+  useEffect(() => {
+    const saved = window.localStorage.getItem(KEY);
+    if (saved) {
+      try {
+        const loaded = { ...empty, ...JSON.parse(saved) } as Draft;
+        setDraft(loaded);
+        setChapterDrafts([{ title: loaded.chapterTitle, content: loaded.content }]);
+        setStatus("KayÄ±tlÄ± taslak yÃ¼klendi");
+      } catch {
+        window.localStorage.removeItem(KEY);
+      }
+    }
+  }, []);
   useEffect(() => {
     const loadDrafts = async () => {
       const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
       if (!user) return;
-      const { data } = await supabase.from("stories").select("id, title, updated_at").eq("author_profile_id", user.id).eq("status", "draft").order("updated_at", { ascending: false });
+      const { data } = await supabase
+        .from("stories")
+        .select("id, title, updated_at, status")
+        .eq("author_profile_id", user.id)
+        .in("status", ["draft", "pending_review", "rejected", "published"])
+        .order("updated_at", { ascending: false });
       setDrafts((data ?? []) as DraftSummary[]);
     };
     void loadDrafts();
@@ -66,13 +109,48 @@ export default function StudioPage() {
   const openDraft = async (id: string) => {
     if (!id) return;
     const supabase = createClient();
-    const { data: story } = await supabase.from("stories").select("id, title, summary").eq("id", id).maybeSingle();
-    const { data: chapter } = await supabase.from("chapters").select("id, title, pages(content, position)").eq("story_id", id).order("position").limit(1).maybeSingle();
-    const { data: rights } = await supabase.from("story_rights").select("rights_holder, declaration_type, declaration_text").eq("story_id", id).maybeSingle();
+    const { data: story } = await supabase
+      .from("stories")
+      .select("id, title, summary")
+      .eq("id", id)
+      .maybeSingle();
+    const { data: chapter } = await supabase
+      .from("chapters")
+      .select("id, title, pages(content, position)")
+      .eq("story_id", id)
+      .order("position")
+      .limit(1)
+      .maybeSingle();
+    const { data: rights } = await supabase
+      .from("story_rights")
+      .select("rights_holder, declaration_type, declaration_text")
+      .eq("story_id", id)
+      .maybeSingle();
     if (!story) return;
-    const chapterPages = ((chapter?.pages ?? []) as unknown as { content: string; position: number }[]).sort((a, b) => a.position - b.position);
-    setDraft({ ...empty, title: story.title, summary: story.summary ?? "", chapterTitle: chapter?.title ?? empty.chapterTitle, content: chapterPages.map((item) => item.content).join(" "), rightsHolder: rights?.rights_holder ?? "", declarationType: rights?.declaration_type ?? "original", declarationText: rights?.declaration_text ?? "" });
-    setChapterDrafts([{ title: chapter?.title ?? empty.chapterTitle, content: chapterPages.map((item) => item.content).join(" ") }]);
+    const chapterPages = (
+      (chapter?.pages ?? []) as unknown as {
+        content: string;
+        position: number;
+      }[]
+    ).sort((a, b) => a.position - b.position);
+    const loadedDraft = {
+      ...empty,
+      title: story.title,
+      summary: story.summary ?? "",
+      chapterTitle: chapter?.title ?? empty.chapterTitle,
+      content: chapterPages.map((item) => item.content).join(" "),
+      rightsHolder: rights?.rights_holder ?? "",
+      declarationType: rights?.declaration_type ?? "original",
+      declarationText: rights?.declaration_text ?? "",
+    };
+    setDraft(loadedDraft);
+    setCoverPosition(
+      (story as { cover_position?: string }).cover_position ?? "50% 50%",
+    );
+    window.localStorage.setItem(KEY, JSON.stringify(loadedDraft));
+    setChapterDrafts([
+      { title: loadedDraft.chapterTitle, content: loadedDraft.content },
+    ]);
     setActiveChapter(0);
     window.localStorage.setItem(CLOUD_KEY, id);
     setStatus("Taslak yüklendi");
@@ -84,19 +162,35 @@ export default function StudioPage() {
   const update = (field: keyof Draft, value: string) =>
     setDraft((d) => ({ ...d, [field]: value }));
   const updateChapter = (field: "title" | "content", value: string) => {
-    setDraft((d) => ({ ...d, chapterTitle: field === "title" ? value : d.chapterTitle, content: field === "content" ? value : d.content }));
-    setChapterDrafts((items) => items.map((item, index) => index === activeChapter ? { ...item, [field]: value } : item));
+    setDraft((d) => ({
+      ...d,
+      chapterTitle: field === "title" ? value : d.chapterTitle,
+      content: field === "content" ? value : d.content,
+    }));
+    setChapterDrafts((items) =>
+      items.map((item, index) =>
+        index === activeChapter ? { ...item, [field]: value } : item,
+      ),
+    );
   };
   const addChapter = () => {
     const next = { title: `Bölüm ${chapterDrafts.length + 1}`, content: "" };
     setChapterDrafts((items) => [...items, next]);
     setActiveChapter(chapterDrafts.length);
-    setDraft((d) => ({ ...d, chapterTitle: next.title, content: next.content }));
+    setDraft((d) => ({
+      ...d,
+      chapterTitle: next.title,
+      content: next.content,
+    }));
   };
   const selectChapter = (index: number) => {
     const selected = chapterDrafts[index];
     setActiveChapter(index);
-    setDraft((d) => ({ ...d, chapterTitle: selected.title, content: selected.content }));
+    setDraft((d) => ({
+      ...d,
+      chapterTitle: selected.title,
+      content: selected.content,
+    }));
   };
   const deleteChapter = async () => {
     if (chapterDrafts.length === 1) {
@@ -104,16 +198,32 @@ export default function StudioPage() {
       return;
     }
     if (!window.confirm("Bu bölümü silmek istediğine emin misin?")) return;
-    const nextChapters = chapterDrafts.filter((_, index) => index !== activeChapter);
-    const nextIndex = Math.max(0, Math.min(activeChapter, nextChapters.length - 1));
+    const nextChapters = chapterDrafts.filter(
+      (_, index) => index !== activeChapter,
+    );
+    const nextIndex = Math.max(
+      0,
+      Math.min(activeChapter, nextChapters.length - 1),
+    );
     setChapterDrafts(nextChapters);
     setActiveChapter(nextIndex);
-    setDraft((d) => ({ ...d, chapterTitle: nextChapters[nextIndex].title, content: nextChapters[nextIndex].content }));
+    setDraft((d) => ({
+      ...d,
+      chapterTitle: nextChapters[nextIndex].title,
+      content: nextChapters[nextIndex].content,
+    }));
   };
   const deleteDraft = async () => {
     const id = window.localStorage.getItem(CLOUD_KEY);
-    if (!id || !window.confirm("Bu taslağı ve bölümlerini silmek istediğine emin misin?")) return;
-    const { error } = await createClient().from("stories").delete().eq("id", id);
+    if (
+      !id ||
+      !window.confirm("Bu taslağı ve bölümlerini silmek istediğine emin misin?")
+    )
+      return;
+    const { error } = await createClient()
+      .from("stories")
+      .delete()
+      .eq("id", id);
     if (error) {
       setErrors(["Taslak silinemedi. Lütfen tekrar dene."]);
       return;
@@ -152,33 +262,145 @@ export default function StudioPage() {
     }
     window.localStorage.setItem(KEY, JSON.stringify(draft));
     const supabase = createClient();
-    const { data: { user } } = await supabase.auth.getUser();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
     if (user) {
-      const slug = `${draft.title.trim().toLocaleLowerCase("tr-TR").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "hikaye"}-${Date.now()}`;
-      const { data: story } = await supabase.from("stories").insert({
-        author_profile_id: user.id,
-        title: draft.title.trim(),
-        slug,
-        summary: draft.summary.trim() || null,
-        status: "draft",
-      }).select("id").single();
+      const slug = `${
+        draft.title
+          .trim()
+          .toLocaleLowerCase("tr-TR")
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, "") || "hikaye"
+      }-${Date.now()}`;
+      const existingId = window.localStorage.getItem(CLOUD_KEY);
+      const { data: story } = existingId
+        ? await supabase
+            .from("stories")
+            .update({
+              title: draft.title.trim(),
+              summary: draft.summary.trim() || null,
+              status: "draft",
+            })
+            .eq("id", existingId)
+            .eq("author_profile_id", user.id)
+            .select("id")
+            .single()
+        : await supabase
+            .from("stories")
+            .insert({
+              author_profile_id: user.id,
+              title: draft.title.trim(),
+              slug,
+              summary: draft.summary.trim() || null,
+              status: "draft",
+            })
+            .select("id")
+            .single();
       if (story) {
-        const chunks = draft.content.trim() ? draft.content.trim().split(/\s+/).reduce<string[]>((result, word) => {
-          const last = result.at(-1);
-          if (!last || last.split(/\s+/).length >= 250) result.push(word);
-          else result[result.length - 1] = `${last} ${word}`;
-          return result;
-        }, []) : [];
-        for (const [chapterIndex, chapterDraft] of chapterDrafts.entries()) {
-          const chapterChunks = chapterIndex === activeChapter ? chunks : chapterDraft.content.trim().split(/\s+/).reduce<string[]>((result, word) => { const last = result.at(-1); if (!last || last.split(/\s+/).length >= 250) result.push(word); else result[result.length - 1] = `${last} ${word}`; return result; }, []);
-          const { data: chapter } = await supabase.from("chapters").insert({ story_id: story.id, title: chapterDraft.title.trim(), position: chapterIndex + 1, status: "draft" }).select("id").single();
-          if (chapter && chapterChunks.length) await supabase.from("pages").insert(chapterChunks.map((content, index) => ({ chapter_id: chapter.id, position: index + 1, content, status: "draft" })));
+        // Replace the editable content tree instead of duplicating chapters on
+        // every save. The story row remains stable so its library/review links
+        // are not lost.
+        if (existingId) {
+          const { error: deleteError } = await supabase
+            .from("chapters")
+            .delete()
+            .eq("story_id", story.id);
+          if (deleteError) {
+            setStatus("Bölümler güncellenemedi");
+            setErrors([deleteError.message]);
+            return;
+          }
         }
-        if (draft.rightsHolder.trim() && draft.declarationText.trim().length >= 20) await supabase.from("story_rights").insert({ story_id: story.id, declaration_type: draft.declarationType, rights_holder: draft.rightsHolder.trim(), declaration_text: draft.declarationText.trim(), declared_by: user.id });
+        const chunks = draft.content.trim()
+          ? draft.content
+              .trim()
+              .split(/\s+/)
+              .reduce<string[]>((result, word) => {
+                const last = result.at(-1);
+                if (!last || last.split(/\s+/).length >= 250) result.push(word);
+                else result[result.length - 1] = `${last} ${word}`;
+                return result;
+              }, [])
+          : [];
+        for (const [chapterIndex, chapterDraft] of chapterDrafts.entries()) {
+          const chapterChunks =
+            chapterIndex === activeChapter
+              ? chunks
+              : chapterDraft.content
+                  .trim()
+                  .split(/\s+/)
+                  .reduce<string[]>((result, word) => {
+                    const last = result.at(-1);
+                    if (!last || last.split(/\s+/).length >= 250)
+                      result.push(word);
+                    else result[result.length - 1] = `${last} ${word}`;
+                    return result;
+                  }, []);
+          const { data: chapter } = await supabase
+            .from("chapters")
+            .insert({
+              story_id: story.id,
+              title: chapterDraft.title.trim(),
+              position: chapterIndex + 1,
+              status: "draft",
+            })
+            .select("id")
+            .single();
+          if (chapter && chapterChunks.length)
+            await supabase.from("pages").insert(
+              chapterChunks.map((content, index) => ({
+                chapter_id: chapter.id,
+                position: index + 1,
+                content,
+                status: "draft",
+              })),
+            );
+        }
+        if (
+          draft.rightsHolder.trim() &&
+          draft.declarationText.trim().length >= 20
+        )
+          await supabase.from("story_rights").upsert(
+            {
+              story_id: story.id,
+              declaration_type: draft.declarationType,
+              rights_holder: draft.rightsHolder.trim(),
+              declaration_text: draft.declarationText.trim(),
+              declared_by: user.id,
+            },
+            { onConflict: "story_id" },
+          );
+        const { data: category } = await supabase
+          .from("categories")
+          .select("id")
+          .eq("name", draft.category)
+          .maybeSingle();
+        if (category) {
+          await supabase
+            .from("story_categories")
+            .delete()
+            .eq("story_id", story.id);
+          const { error: categoryError } = await supabase
+            .from("story_categories")
+            .insert({ story_id: story.id, category_id: category.id });
+          if (categoryError) {
+            setErrors(["Kategori kaydedilemedi. Lütfen tekrar dene."]);
+          }
+        }
         window.localStorage.setItem(CLOUD_KEY, story.id);
         setDrafts((items) => {
           const existing = items.filter((item) => item.id !== story.id);
-          return [{ id: story.id, title: draft.title.trim(), updated_at: new Date().toISOString() }, ...existing];
+          return [
+            {
+              id: story.id,
+              title: draft.title.trim(),
+              updated_at: new Date().toISOString(),
+            },
+            ...existing,
+          ];
         });
         setStatus("Buluta kaydedildi");
         return;
@@ -201,6 +423,7 @@ export default function StudioPage() {
     setErrors([]);
     setStatus("Hesap ve yetki kontrol ediliyor…");
     const supabase = createClient();
+    try {
     const {
       data: { user },
     } = await supabase.auth.getUser();
@@ -221,7 +444,7 @@ export default function StudioPage() {
     }-${Date.now()}`;
     let coverUrl: string | null = null;
     if (coverFile) {
-      const path = `${user.id}/${crypto.randomUUID()}-${coverFile.name.replace(/[^a-zA-Z0-9._-]/g, "-")}`;
+      const path = `${user.id}/${createUploadId()}-${coverFile.name.replace(/[^a-zA-Z0-9._-]/g, "-")}`;
       const upload = await supabase.storage
         .from("story-covers")
         .upload(path, coverFile, {
@@ -237,21 +460,49 @@ export default function StudioPage() {
         .data.publicUrl;
     }
     const existingId = window.localStorage.getItem(CLOUD_KEY);
-    const storyResult = existingId
-      ? await supabase.from("stories").update({
-          title: draft.title.trim(),
-          summary: draft.summary.trim() || null,
-          ...(coverUrl ? { cover_url: coverUrl } : {}),
-          status: "draft",
-        }).eq("id", existingId).eq("author_profile_id", user.id).select("id").single()
-      : await supabase.from("stories").insert({
+    let storyResult = existingId
+      ? await supabase
+          .from("stories")
+          .update({
+            title: draft.title.trim(),
+            summary: draft.summary.trim() || null,
+            ...(coverUrl ? { cover_url: coverUrl } : {}),
+            cover_position: coverPosition,
+            status: "draft",
+          })
+          .eq("id", existingId)
+          .eq("author_profile_id", user.id)
+          .select("id")
+          .maybeSingle()
+      : await supabase
+          .from("stories")
+          .insert({
+            author_profile_id: user.id,
+            title: draft.title.trim(),
+            slug,
+            summary: draft.summary.trim() || null,
+            cover_url: coverUrl,
+            cover_position: coverPosition,
+            status: "draft",
+          })
+          .select("id")
+          .single();
+    if (existingId && !storyResult.error && !storyResult.data) {
+      window.localStorage.removeItem(CLOUD_KEY);
+      storyResult = await supabase
+        .from("stories")
+        .insert({
           author_profile_id: user.id,
           title: draft.title.trim(),
           slug,
           summary: draft.summary.trim() || null,
           cover_url: coverUrl,
+          cover_position: coverPosition,
           status: "draft",
-        }).select("id").single();
+        })
+        .select("id")
+        .single();
+    }
     const story = storyResult.data;
     const storyError = storyResult.error;
     if (storyError || !story) {
@@ -273,23 +524,74 @@ export default function StudioPage() {
         else result[result.length - 1] = `${last} ${word}`;
         return result;
       }, []);
-    if (existingId) await supabase.from("chapters").delete().eq("story_id", existingId);
-    for (const [chapterIndex, chapterDraft] of chapterDrafts.entries()) {
-      const chapterChunks = chapterIndex === activeChapter ? chunks : chapterDraft.content.trim().split(/\s+/).reduce<string[]>((result, word) => { const last = result.at(-1); if (!last || last.split(/\s+/).length >= 250) result.push(word); else result[result.length - 1] = `${last} ${word}`; return result; }, []);
-      const { data: chapter, error: chapterError } = await supabase.from("chapters").insert({ story_id: story.id, title: chapterDraft.title.trim(), position: chapterIndex + 1, status: "draft" }).select("id").single();
-      if (chapterError || !chapter) { setStatus("Bölüm kaydedilemedi"); setErrors([chapterError?.message ?? "Bölüm oluşturulamadı."]); setSubmitting(false); return; }
-      if (chapterChunks.length) {
-        const { error: pagesError } = await supabase.from("pages").insert(chapterChunks.map((content, index) => ({ chapter_id: chapter.id, position: index + 1, content, status: "draft" })));
-        if (pagesError) { setStatus("Sayfalar kaydedilemedi"); setErrors([pagesError.message]); setSubmitting(false); return; }
+    if (existingId && story?.id === existingId) {
+      const { error: deleteError } = await supabase
+        .from("chapters")
+        .delete()
+        .eq("story_id", existingId);
+      if (deleteError) {
+        setStatus("Eski bölümler güncellenemedi");
+        setErrors([deleteError.message]);
+        setSubmitting(false);
+        return;
       }
     }
-    const { error: rightsError } = await supabase.from("story_rights").insert({
-      story_id: story.id,
-      declaration_type: draft.declarationType,
-      rights_holder: draft.rightsHolder.trim(),
-      declaration_text: draft.declarationText.trim(),
-      declared_by: user.id,
-    });
+    for (const [chapterIndex, chapterDraft] of chapterDrafts.entries()) {
+      const chapterChunks =
+        chapterIndex === activeChapter
+          ? chunks
+          : chapterDraft.content
+              .trim()
+              .split(/\s+/)
+              .reduce<string[]>((result, word) => {
+                const last = result.at(-1);
+                if (!last || last.split(/\s+/).length >= 250) result.push(word);
+                else result[result.length - 1] = `${last} ${word}`;
+                return result;
+              }, []);
+      const { data: chapter, error: chapterError } = await supabase
+        .from("chapters")
+        .insert({
+          story_id: story.id,
+          title: chapterDraft.title.trim(),
+          position: chapterIndex + 1,
+          status: "draft",
+        })
+        .select("id")
+        .single();
+      if (chapterError || !chapter) {
+        setStatus("Bölüm kaydedilemedi");
+        setErrors([chapterError?.message ?? "Bölüm oluşturulamadı."]);
+        setSubmitting(false);
+        return;
+      }
+      if (chapterChunks.length) {
+        const { error: pagesError } = await supabase.from("pages").insert(
+          chapterChunks.map((content, index) => ({
+            chapter_id: chapter.id,
+            position: index + 1,
+            content,
+            status: "draft",
+          })),
+        );
+        if (pagesError) {
+          setStatus("Sayfalar kaydedilemedi");
+          setErrors([pagesError.message]);
+          setSubmitting(false);
+          return;
+        }
+      }
+    }
+    const { error: rightsError } = await supabase.from("story_rights").upsert(
+      {
+        story_id: story.id,
+        declaration_type: draft.declarationType,
+        rights_holder: draft.rightsHolder.trim(),
+        declaration_text: draft.declarationText.trim(),
+        declared_by: user.id,
+      },
+      { onConflict: "story_id" },
+    );
     if (rightsError) {
       setStatus("Telif kaydı oluşturulamadı");
       setErrors([rightsError.message]);
@@ -307,9 +609,19 @@ export default function StudioPage() {
       return;
     }
     window.localStorage.removeItem(KEY);
+    window.localStorage.removeItem(CLOUD_KEY);
     setSubmission("İnceleme bekliyor");
     setStatus("Gönderildi · insan incelemesi bekleniyor");
     setSubmitting(false);
+    } catch (error) {
+      setStatus("Gönderim sırasında hata oluştu");
+      setErrors([
+        error instanceof Error
+          ? error.message
+          : "Beklenmeyen bir hata oluştu. Lütfen tekrar dene.",
+      ]);
+      setSubmitting(false);
+    }
   };
   return (
     <AppShell title="Stüdyo">
@@ -325,13 +637,35 @@ export default function StudioPage() {
         {drafts.length > 0 && (
           <label>
             Taslak seç
-            <select defaultValue="" onChange={(e) => void openDraft(e.target.value)}>
-              <option value="">Yeni taslak</option>
-              {drafts.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+            <select
+              defaultValue=""
+              onChange={(e) => void openDraft(e.target.value)}
+            >
+              <option value="">Yeni hikâye</option>
+              {drafts.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.title}{" "}
+                  {item.status === "published"
+                    ? "· yayınlandı"
+                    : item.status === "pending_review"
+                      ? "· incelemede"
+                      : item.status === "rejected"
+                        ? "· düzeltme gerekli"
+                        : "· taslak"}
+                </option>
+              ))}
             </select>
           </label>
         )}
-        {drafts.length > 0 && <button className="button button-secondary" type="button" onClick={() => void deleteDraft()}>Taslağı sil</button>}
+        {drafts.length > 0 && (
+          <button
+            className="button button-secondary"
+            type="button"
+            onClick={() => void deleteDraft()}
+          >
+            Taslağı sil
+          </button>
+        )}
         <div>
           <button
             className="button button-secondary"
@@ -396,12 +730,33 @@ export default function StudioPage() {
             </div>
             <div className="filter-bar" aria-label="Bölüm seçimi">
               {chapterDrafts.map((chapter, index) => (
-                <button className={index === activeChapter ? "button button-primary" : "button button-secondary"} key={`${chapter.title}-${index}`} type="button" onClick={() => selectChapter(index)}>
+                <button
+                  className={
+                    index === activeChapter
+                      ? "button button-primary"
+                      : "button button-secondary"
+                  }
+                  key={`${chapter.title}-${index}`}
+                  type="button"
+                  onClick={() => selectChapter(index)}
+                >
                   {chapter.title || `Bölüm ${index + 1}`}
                 </button>
               ))}
-              <button className="button button-secondary" type="button" onClick={addChapter}>+ Yeni bölüm</button>
-              <button className="button button-secondary" type="button" onClick={() => void deleteChapter()}>Bölümü sil</button>
+              <button
+                className="button button-secondary"
+                type="button"
+                onClick={addChapter}
+              >
+                + Yeni bölüm
+              </button>
+              <button
+                className="button button-secondary"
+                type="button"
+                onClick={() => void deleteChapter()}
+              >
+                Bölümü sil
+              </button>
             </div>
             <label>
               Kısa özet
@@ -450,8 +805,25 @@ export default function StudioPage() {
               <small>JPG, PNG veya WebP · en fazla 5 MB</small>
             </label>
             <label>
-              Telif beyanı
+              <span>Kapak konumu</span>
+              <select
+                value={coverPosition}
+                onChange={(e) => setCoverPosition(e.target.value)}
+                aria-label="Kapakta gösterilecek bölge"
+              >
+                <option value="0% 0%">Sol üst</option>
+                <option value="50% 0%">Üst orta</option>
+                <option value="100% 0%">Sağ üst</option>
+                <option value="0% 50%">Sol orta</option>
+                <option value="50% 50%">Merkez</option>
+                <option value="100% 50%">Sağ orta</option>
+                <option value="0% 100%">Sol alt</option>
+                <option value="50% 100%">Alt orta</option>
+                <option value="100% 100%">Sağ alt</option>
+              </select>
+              <span>Telif beyanı</span>
               <textarea
+                aria-label="Telif beyanı"
                 value={draft.declarationText}
                 onChange={(e) => update("declarationText", e.target.value)}
                 minLength={20}

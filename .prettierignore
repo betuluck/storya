@@ -2,3 +2,7 @@
 *.code-workspace
 playwright-report/
 test-results/
+.next/
+node_modules/
+.venv/
+.git/

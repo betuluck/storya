@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // The dev server is also opened through the LAN address shown by Next.
+  allowedDevOrigins: ["10.87.31.224"],
   async headers() {
     const productionSecurityHeaders =
       process.env.NODE_ENV === "production"

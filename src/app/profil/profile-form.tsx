@@ -17,20 +17,41 @@ export default function ProfileForm({ initialName }: { initialName: string }) {
     }
     setBusy(true);
     const client = createClient();
-    const { data: { user } } = await client.auth.getUser();
+    const {
+      data: { user },
+    } = await client.auth.getUser();
     const { error } = user
-      ? await client.from("profiles").update({ display_name: displayName }).eq("id", user.id)
+      ? await client
+          .from("profiles")
+          .update({ display_name: displayName })
+          .eq("id", user.id)
       : { error: new Error("Oturum bulunamadı") };
     setBusy(false);
-    setMessage(error ? "Profil güncellenemedi. Lütfen tekrar deneyin." : "Profil güncellendi.");
+    setMessage(
+      error
+        ? "Profil güncellenemedi. Lütfen tekrar deneyin."
+        : "Profil güncellendi.",
+    );
   }
 
   return (
     <form className="studio-form" onSubmit={save}>
       <label htmlFor="display-name">Görünen ad</label>
-      <input id="display-name" value={name} onChange={(event) => setName(event.target.value)} maxLength={80} required />
-      <button className="button button-primary" disabled={busy} type="submit">{busy ? "Kaydediliyor…" : "Profili kaydet"}</button>
-      {message && <p className="form-message" role="status">{message}</p>}
+      <input
+        id="display-name"
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+        maxLength={80}
+        required
+      />
+      <button className="button button-primary" disabled={busy} type="submit">
+        {busy ? "Kaydediliyor…" : "Profili kaydet"}
+      </button>
+      {message && (
+        <p className="form-message" role="status">
+          {message}
+        </p>
+      )}
     </form>
   );
 }

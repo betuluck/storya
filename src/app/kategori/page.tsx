@@ -1,19 +1,18 @@
 import { AppShell, PageIntro } from "../components";
-import { sampleStories } from "@/lib/sample-data";
+import { getPublishedStories } from "@/lib/story-catalog";
 import { ExploreClient } from "../kesfet/explore-client";
 
-export default function CategoryPage() {
+export default async function CategoryPage() {
+  const stories = await getPublishedStories();
   return (
     <AppShell title="Kategori">
       <PageIntro
         description="Bir tür seç, hikâyeleri keşfet."
         eyebrow="Kategori"
-        title="Fantastik"
+        title="Tüm kategoriler"
       />
       <ExploreClient
-        stories={sampleStories.filter(
-          (story) => story.category === "Fantastik",
-        )}
+        stories={stories}
       />
     </AppShell>
   );

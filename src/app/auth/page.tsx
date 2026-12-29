@@ -2,6 +2,7 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "../../lib/supabase/client";
+
 export default function AuthPage() {
   const router = useRouter();
   const [signup, setSignup] = useState(false);
@@ -10,34 +11,52 @@ export default function AuthPage() {
   const [name, setName] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (busy) return;
     setBusy(true);
     setMessage("");
-    const supabase = createClient();
-    const result = signup
-      ? await supabase.auth.signUp({
-          email,
-          password,
-          options: {
-            data: { display_name: name },
-            emailRedirectTo: `${window.location.origin}/auth/callback${window.location.search}`,
-          },
-        })
-      : await supabase.auth.signInWithPassword({ email, password });
-    setBusy(false);
-    if (result.error) {
-      setMessage(result.error.message);
-      return;
+    try {
+      const supabase = createClient();
+      const normalizedEmail = email.trim().toLowerCase();
+      const result = signup
+        ? await supabase.auth.signUp({
+            email: normalizedEmail,
+            password,
+            options: {
+              data: { display_name: name.trim() },
+              emailRedirectTo: `${window.location.origin}/auth/callback${window.location.search}`,
+            },
+          })
+        : await supabase.auth.signInWithPassword({
+            email: normalizedEmail,
+            password,
+          });
+      if (result.error) {
+        setMessage(
+          result.error.message === "Invalid login credentials"
+            ? "E-posta veya parola hatalı."
+            : result.error.message,
+        );
+        return;
+      }
+      if (signup && !result.data.session) {
+        setMessage("Doğrulama bağlantısı e-posta adresinize gönderildi.");
+        return;
+      }
+      const next = new URLSearchParams(window.location.search).get("next");
+      router.push(next?.startsWith("/") ? next : "/profil");
+      router.refresh();
+    } catch {
+      setMessage(
+        "Giriş servisine ulaşılamadı. İnternet bağlantınızı ve Supabase ayarlarınızı kontrol edin.",
+      );
+    } finally {
+      setBusy(false);
     }
-    if (signup && !result.data.session) {
-      setMessage("Doğrulama bağlantısı e-posta adresinize gönderildi.");
-      return;
-    }
-    const next = new URLSearchParams(window.location.search).get("next");
-    router.push(next?.startsWith("/") ? next : "/profil");
-    router.refresh();
   }
+
   return (
     <main className="auth-page">
       <div className="panel auth-card">

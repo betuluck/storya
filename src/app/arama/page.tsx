@@ -1,5 +1,5 @@
 import { AppShell, PageIntro, StoryCard } from "../components";
-import { sampleStories } from "@/lib/sample-data";
+import { getPublishedStories } from "@/lib/story-catalog";
 
 export default async function SearchPage({
   searchParams,
@@ -7,8 +7,9 @@ export default async function SearchPage({
   searchParams: Promise<{ q?: string }>;
 }) {
   const query = ((await searchParams).q ?? "").trim();
+  const stories = await getPublishedStories();
   const results = query
-    ? sampleStories.filter((story) =>
+    ? stories.filter((story) =>
         [story.title, story.author, story.category].some((value) =>
           value.toLowerCase().includes(query.toLowerCase()),
         ),

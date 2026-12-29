@@ -1,9 +1,16 @@
 insert into public.categories (name, slug)
 values
   ('Fantastik', 'fantastik'),
+  ('Animasyon', 'animasyon'),
+  ('Edebiyat', 'edebiyat'),
   ('Macera', 'macera'),
   ('Romantik', 'romantik'),
-  ('Bilim Kurgu', 'bilim-kurgu')
+  ('Bilim Kurgu', 'bilim-kurgu'),
+  ('Polisiye', 'polisiye'),
+  ('Gizem', 'gizem'),
+  ('Dram', 'dram'),
+  ('Tarih', 'tarih'),
+  ('Genel', 'genel')
 on conflict (slug) do nothing;
 
 insert into public.publishers (name, slug, description)

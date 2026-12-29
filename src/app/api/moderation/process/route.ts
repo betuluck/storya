@@ -9,7 +9,13 @@ const MAX_REQUESTS = 10;
 export async function POST(request: Request) {
   const origin = request.headers.get("origin");
   const host = request.headers.get("host");
-  if (!origin || !host || new URL(origin).host !== host) {
+  let originHost: string | null = null;
+  try {
+    originHost = origin ? new URL(origin).host : null;
+  } catch {
+    originHost = null;
+  }
+  if (!originHost || !host || originHost !== host) {
     return Response.json({ error: "Invalid request origin" }, { status: 403 });
   }
   const ip =
@@ -53,7 +59,8 @@ export async function POST(request: Request) {
   if (requestedId) query = query.eq("id", requestedId);
   const { data: rows, error } = await query;
   const review = rows?.[0];
-  if (error) return Response.json({ error: "Unable to load review" }, { status: 500 });
+  if (error)
+    return Response.json({ error: "Unable to load review" }, { status: 500 });
   if (!review) return Response.json({ status: "empty" });
   const story = Array.isArray(review.stories)
     ? review.stories[0]
@@ -78,7 +85,10 @@ export async function POST(request: Request) {
       { error: "Unable to load story content" },
       { status: 500 },
     );
-  const content = pages.map((page) => page.content).join("\n\n").slice(0, 100_000);
+  const content = pages
+    .map((page) => page.content)
+    .join("\n\n")
+    .slice(0, 100_000);
   const { error: processingError } = await supabase
     .from("content_reviews")
     .update({ ai_status: "processing" })

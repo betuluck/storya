@@ -26,9 +26,16 @@ export default function ReaderPage({
   const [comments, setComments] = useState<Record<string, string[]>>({});
   const [saved, setSaved] = useState(false);
   const [saveMessage, setSaveMessage] = useState("");
-  const [pages, setPages] = useState(readerPages["sample-001"] ?? defaultReaderPages);
+  const [pages, setPages] = useState(
+    readerPages["sample-001"] ?? defaultReaderPages,
+  );
   const [storyTitle, setStoryTitle] = useState("Hikâye");
   const [loadMessage, setLoadMessage] = useState("");
+  const [canManageStory, setCanManageStory] = useState(false);
+  const [newChapterOpen, setNewChapterOpen] = useState(false);
+  const [newChapterTitle, setNewChapterTitle] = useState("");
+  const [newChapterContent, setNewChapterContent] = useState("");
+  const [newChapterMessage, setNewChapterMessage] = useState("");
 
   useEffect(() => {
     params.then(({ storyId: id }) => setStoryId(id));
@@ -45,7 +52,7 @@ export default function ReaderPage({
       const supabase = createClient();
       const { data: story } = await supabase
         .from("stories")
-        .select("title")
+        .select("title, author_profile_id")
         .eq("id", storyId)
         .eq("status", "published")
         .maybeSingle();
@@ -60,32 +67,52 @@ export default function ReaderPage({
         return;
       }
       const loadedPages = chapters.flatMap((chapter) => {
-        const chapterPages = (chapter.pages as unknown as { id: string; content: string; position: number }[] | null) ?? [];
+        const chapterPages =
+          (chapter.pages as unknown as
+            { id: string; content: string; position: number }[] | null) ?? [];
         return chapterPages
           .sort((a, b) => a.position - b.position)
-          .map((item) => ({ id: item.id, title: chapter.title, content: item.content, chapterId: chapter.id }));
+          .map((item) => ({
+            id: item.id,
+            title: chapter.title,
+            content: item.content,
+            chapterId: chapter.id,
+          }));
       });
       if (loadedPages.length) {
         setPages(loadedPages);
         setStoryTitle(story.title);
       }
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      setCanManageStory(Boolean(user && user.id === story.author_profile_id));
     };
     void loadStory();
   }, [storyId]);
-  const progress = Math.round(((page + 1) / pages.length) * 100);
-  const pageId = pages[page]?.id ?? pages[0].id;
+  const currentPage = pages[page] ?? pages[0];
+  const safePageIndex = currentPage ? pages.indexOf(currentPage) : 0;
+  const progress = pages.length
+    ? Math.round(((safePageIndex + 1) / pages.length) * 100)
+    : 0;
+  const pageId = currentPage?.id ?? "";
 
   useEffect(() => {
     const saved = localStorage.getItem(`storya-progress-${storyId}`);
     if (saved) {
-      const restoredPage = Math.min(Number(saved), pages.length - 1);
+      const parsedPage = Number(saved);
+      const restoredPage = Number.isFinite(parsedPage)
+        ? Math.max(0, Math.min(Math.trunc(parsedPage), pages.length - 1))
+        : 0;
       window.setTimeout(() => setPage(restoredPage), 0);
     }
   }, [storyId, pages]);
   useEffect(() => {
     if (!/^[0-9a-f-]{36}$/i.test(storyId)) return;
     const loadProgress = async () => {
-      const { data: { user } } = await createClient().auth.getUser();
+      const {
+        data: { user },
+      } = await createClient().auth.getUser();
       if (!user) return;
       const { data } = await createClient()
         .from("reading_progress")
@@ -95,7 +122,8 @@ export default function ReaderPage({
         .is("page_id", null)
         .maybeSingle();
       if (!data) return;
-      const restored = Math.round((Number(data.progress_percent) / 100) * pages.length) - 1;
+      const restored =
+        Math.round((Number(data.progress_percent) / 100) * pages.length) - 1;
       setPage(Math.max(0, Math.min(restored, pages.length - 1)));
     };
     void loadProgress();
@@ -110,9 +138,15 @@ export default function ReaderPage({
       return;
     const loadSaved = async () => {
       const supabase = createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
+      let user;
+      try {
+        user = (await supabase.auth.getUser()).data.user;
+      } catch {
+        setSaveMessage(
+          "Yorum servisine ulaşılamadı. İnternet bağlantını kontrol et.",
+        );
+        return;
+      }
       if (!user) return;
       const { data } = await supabase
         .from("library")
@@ -171,9 +205,15 @@ export default function ReaderPage({
       )
         return;
       const supabase = createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
+      let user;
+      try {
+        user = (await supabase.auth.getUser()).data.user;
+      } catch {
+        setSaveMessage(
+          "Yorum servisine ulaşılamadı. İnternet bağlantını kontrol et.",
+        );
+        return;
+      }
       if (!user) return;
       const queued = JSON.parse(localStorage.getItem(key) ?? "[]") as number[];
       if (!queued.length) return;
@@ -215,11 +255,21 @@ export default function ReaderPage({
   async function submitComment() {
     const body = comment.trim();
     if (!body) return;
-    if (/^[0-9a-f-]{36}$/i.test(storyId)) {
+    if (
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+        storyId,
+      )
+    ) {
       const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
       if (!user) {
         setSaveMessage("Yorum yapmak için giriş yapmalısın.");
+        return;
+      }
+      if (!pageId) {
+        setSaveMessage("Bu sayfa henüz yorum almaya hazır değil.");
         return;
       }
       const { error } = await supabase.from("comments").insert({
@@ -240,6 +290,30 @@ export default function ReaderPage({
     }));
     setComment("");
     setSaveMessage("Yorum gönderildi.");
+  }
+
+  async function submitNewChapter() {
+    const title = newChapterTitle.trim();
+    const content = newChapterContent.trim();
+    if (title.length < 2 || !content) {
+      setNewChapterMessage("Bölüm başlığı ve metni gerekli.");
+      return;
+    }
+    const { error } = await createClient().rpc(
+      "add_chapter_to_published_story",
+      {
+        p_story_id: storyId,
+        p_title: title,
+        p_content: content,
+      },
+    );
+    if (error) {
+      setNewChapterMessage(`Gönderilemedi: ${error.message}`);
+      return;
+    }
+    setNewChapterTitle("");
+    setNewChapterContent("");
+    setNewChapterMessage("Yeni bölüm incelemeye gönderildi.");
   }
 
   async function toggleSaved() {
@@ -322,13 +396,15 @@ export default function ReaderPage({
         </div>
         <article className="reader-page" style={{ fontSize }}>
           <span className="eyebrow">{storyTitle}</span>
-          <h1>{pages[page].title}</h1>
-          <p>{pages[page].content}</p>
+          <h1>{currentPage?.title ?? "Hikâye yükleniyor"}</h1>
+          <p>
+            {currentPage?.content ?? "Bu hikâyenin sayfası henüz yüklenemedi."}
+          </p>
           <div className="reader-navigation">
             <button
               className="button button-secondary"
-              disabled={page === 0}
-              onClick={() => setPage(page - 1)}
+              disabled={safePageIndex === 0}
+              onClick={() => setPage(Math.max(0, safePageIndex - 1))}
             >
               Önceki
             </button>
@@ -337,16 +413,68 @@ export default function ReaderPage({
             </span>
             <button
               className="button button-primary"
-              disabled={page === pages.length - 1}
-              onClick={() => setPage(page + 1)}
+              disabled={!pages.length || safePageIndex === pages.length - 1}
+              onClick={() =>
+                setPage(Math.min(pages.length - 1, safePageIndex + 1))
+              }
             >
               Sonraki
             </button>
           </div>
         </article>
-        {loadMessage && <p className="form-message" role="alert">{loadMessage}</p>}
+        {loadMessage && (
+          <p className="form-message" role="alert">
+            {loadMessage}
+          </p>
+        )}
         {(page + 1) % 2 === 0 && page < pages.length - 1 && (
           <AdSlot storyId={storyId} page={page + 1} />
+        )}
+        {canManageStory && (
+          <section
+            className="panel new-chapter-panel"
+            aria-labelledby="new-chapter-title"
+          >
+            <h2 id="new-chapter-title">Hikâyene devam et</h2>
+            <button
+              className="button button-secondary"
+              type="button"
+              onClick={() => setNewChapterOpen((open) => !open)}
+            >
+              {newChapterOpen ? "Yeni bölüm alanını gizle" : "Yeni bölüm ekle"}
+            </button>
+            {newChapterOpen && (
+              <div className="studio-form">
+                <label>
+                  Bölüm başlığı
+                  <input
+                    value={newChapterTitle}
+                    onChange={(e) => setNewChapterTitle(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Bölüm metni
+                  <textarea
+                    rows={8}
+                    value={newChapterContent}
+                    onChange={(e) => setNewChapterContent(e.target.value)}
+                  />
+                </label>
+                <button
+                  className="button button-primary"
+                  type="button"
+                  onClick={() => void submitNewChapter()}
+                >
+                  İncelemeye gönder
+                </button>
+                {newChapterMessage && (
+                  <p className="form-message" role="status">
+                    {newChapterMessage}
+                  </p>
+                )}
+              </div>
+            )}
+          </section>
         )}
         <section className="comments" aria-labelledby="comments-title">
           <h2 id="comments-title">Bu sayfaya yorumlar</h2>
@@ -362,11 +490,20 @@ export default function ReaderPage({
             maxLength={2000}
           />
           <div>
-            <button className="button button-primary" onClick={submitComment}>
+            <button
+              className="button button-primary"
+              type="button"
+              onClick={() => void submitComment()}
+            >
               Yorum gönder
             </button>
             <CopyrightComplaintForm storyId={storyId} />
           </div>
+          {saveMessage && (
+            <p className="form-message" role="status">
+              {saveMessage}
+            </p>
+          )}
         </section>
       </main>
     </AppShell>
