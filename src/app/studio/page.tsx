@@ -23,6 +23,16 @@ type DraftSummary = {
   status?: string;
 };
 type ChapterDraft = { title: string; content: string };
+const splitPages = (text: string) => {
+  const result: string[] = [];
+  let current = "";
+  for (const line of text.split(/(?<=\n)/)) {
+    if (current && words(current + line) > 250) { result.push(current); current = line; }
+    else current += line;
+  }
+  if (current) result.push(current);
+  return result;
+};
 const empty: Draft = {
   title: "",
   category: "Fantastik",
@@ -60,7 +70,7 @@ export default function StudioPage() {
   const [submission, setSubmission] = useState("Taslak · gizli");
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
-    /* [status, setStatus] = useState(() =>
+  /* [status, setStatus] = useState(() =>
       typeof window !== "undefined" && window.localStorage.getItem(KEY)
         ? "Kayıtlı taslak yüklendi"
         : "Henüz kaydedilmedi",
@@ -77,17 +87,22 @@ export default function StudioPage() {
   ]);
   const [activeChapter, setActiveChapter] = useState(0);
   useEffect(() => {
-    const saved = window.localStorage.getItem(KEY);
-    if (saved) {
-      try {
-        const loaded = { ...empty, ...JSON.parse(saved) } as Draft;
-        setDraft(loaded);
-        setChapterDrafts([{ title: loaded.chapterTitle, content: loaded.content }]);
-        setStatus("KayÄ±tlÄ± taslak yÃ¼klendi");
-      } catch {
-        window.localStorage.removeItem(KEY);
+    const task = window.setTimeout(() => {
+      const saved = window.localStorage.getItem(KEY);
+      if (saved) {
+        try {
+          const loaded = { ...empty, ...JSON.parse(saved) } as Draft;
+          setDraft(loaded);
+          setChapterDrafts([
+            { title: loaded.chapterTitle, content: loaded.content },
+          ]);
+          setStatus("KayÄ±tlÄ± taslak yÃ¼klendi");
+        } catch {
+          window.localStorage.removeItem(KEY);
+        }
       }
-    }
+    }, 0);
+    return () => window.clearTimeout(task);
   }, []);
   useEffect(() => {
     const loadDrafts = async () => {
@@ -111,34 +126,34 @@ export default function StudioPage() {
     const supabase = createClient();
     const { data: story } = await supabase
       .from("stories")
-      .select("id, title, summary")
+      .select("id, title, summary, cover_position")
       .eq("id", id)
       .maybeSingle();
     const { data: chapter } = await supabase
       .from("chapters")
       .select("id, title, pages(content, position)")
       .eq("story_id", id)
-      .order("position")
-      .limit(1)
-      .maybeSingle();
+      .order("position");
     const { data: rights } = await supabase
       .from("story_rights")
       .select("rights_holder, declaration_type, declaration_text")
       .eq("story_id", id)
       .maybeSingle();
     if (!story) return;
-    const chapterPages = (
-      (chapter?.pages ?? []) as unknown as {
-        content: string;
-        position: number;
-      }[]
-    ).sort((a, b) => a.position - b.position);
+    const loadedChapters = (chapter ?? []) as unknown as {
+      title: string;
+      position: number;
+      pages: { content: string; position: number }[];
+    }[];
+    loadedChapters.sort((a, b) => a.position - b.position);
+    const allChapterDrafts = loadedChapters.map((item) => ({ title: item.title, content: item.pages.sort((a,b) => a.position-b.position).map((p) => p.content).join("") }));
+    const firstChapter = allChapterDrafts[0] ?? { title: empty.chapterTitle, content: "" };
     const loadedDraft = {
       ...empty,
       title: story.title,
       summary: story.summary ?? "",
-      chapterTitle: chapter?.title ?? empty.chapterTitle,
-      content: chapterPages.map((item) => item.content).join(" "),
+      chapterTitle: firstChapter.title,
+      content: firstChapter.content,
       rightsHolder: rights?.rights_holder ?? "",
       declarationType: rights?.declaration_type ?? "original",
       declarationText: rights?.declaration_text ?? "",
@@ -148,9 +163,7 @@ export default function StudioPage() {
       (story as { cover_position?: string }).cover_position ?? "50% 50%",
     );
     window.localStorage.setItem(KEY, JSON.stringify(loadedDraft));
-    setChapterDrafts([
-      { title: loadedDraft.chapterTitle, content: loadedDraft.content },
-    ]);
+    setChapterDrafts(allChapterDrafts.length ? allChapterDrafts : [firstChapter]);
     setActiveChapter(0);
     window.localStorage.setItem(CLOUD_KEY, id);
     setStatus("Taslak yüklendi");
@@ -250,7 +263,11 @@ export default function StudioPage() {
         coverFile.size > 5 * 1024 * 1024)
     )
       e.push("Kapak yalnızca JPG, PNG veya WebP ve en fazla 5 MB olabilir.");
-    if (words(draft.content) > 2500)
+    chapterDrafts.forEach((chapter, index) => {
+      if (words(chapter.content) > 2500)
+        e.push(`Bölüm ${index + 1} 2500 kelime sınırını aşamaz.`);
+    });
+    if (false && words(draft.content) > 2500)
       e.push("Bölüm 10 sayfa / 2500 kelime sınırını aşamaz.");
     setErrors(e);
     return !e.length;
@@ -266,6 +283,32 @@ export default function StudioPage() {
       data: { user },
     } = await supabase.auth.getUser();
     if (user) {
+      const existingId = window.localStorage.getItem(CLOUD_KEY);
+      const payload = chapterDrafts.map((chapter, chapterIndex) => ({
+        title: chapter.title.trim(),
+        position: chapterIndex + 1,
+        pages: splitPages(chapter.content).map((content, index) => ({ content, position: index + 1 })),
+      }));
+      const { data: savedStory, error: saveError } = await supabase.rpc("save_story_draft", {
+        p_story_id: existingId || null,
+        p_title: draft.title.trim(),
+        p_summary: draft.summary.trim(),
+        p_cover_position: coverPosition,
+        p_category: draft.category,
+        p_chapters: payload,
+        p_rights_holder: draft.rightsHolder.trim(),
+        p_declaration_type: draft.declarationType,
+        p_declaration_text: draft.declarationText.trim(),
+      });
+      if (saveError || !savedStory) {
+        setStatus("Buluta kaydedilemedi");
+        setErrors([saveError?.message ?? "Taslak kaydedilemedi."]);
+        return;
+      }
+      window.localStorage.setItem(CLOUD_KEY, savedStory.id);
+      setStatus("Buluta kaydedildi");
+      return;
+      /* Legacy row-by-row save retained below for reference during migration.
       const slug = `${
         draft.title
           .trim()
@@ -406,6 +449,8 @@ export default function StudioPage() {
         return;
       }
     }
+      */
+    }
     setStatus(
       `Kaydedildi · ${new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}`,
     );
@@ -424,57 +469,72 @@ export default function StudioPage() {
     setStatus("Hesap ve yetki kontrol ediliyor…");
     const supabase = createClient();
     try {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) {
-      setStatus("Gönderim için giriş yapmalısın.");
-      setErrors(["Oturum bulunamadı. Giriş yaptıktan sonra tekrar dene."]);
-      setSubmitting(false);
-      return;
-    }
-    const slug = `${
-      draft.title
-        .trim()
-        .toLocaleLowerCase("tr-TR")
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-|-$/g, "") || "hikaye"
-    }-${Date.now()}`;
-    let coverUrl: string | null = null;
-    if (coverFile) {
-      const path = `${user.id}/${createUploadId()}-${coverFile.name.replace(/[^a-zA-Z0-9._-]/g, "-")}`;
-      const upload = await supabase.storage
-        .from("story-covers")
-        .upload(path, coverFile, {
-          contentType: coverFile.type,
-          upsert: false,
-        });
-      if (upload.error) {
-        setErrors([`Kapak yüklenemedi: ${upload.error.message}`]);
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) {
+        setStatus("Gönderim için giriş yapmalısın.");
+        setErrors(["Oturum bulunamadı. Giriş yaptıktan sonra tekrar dene."]);
         setSubmitting(false);
         return;
       }
-      coverUrl = supabase.storage.from("story-covers").getPublicUrl(path)
-        .data.publicUrl;
-    }
-    const existingId = window.localStorage.getItem(CLOUD_KEY);
-    let storyResult = existingId
-      ? await supabase
-          .from("stories")
-          .update({
-            title: draft.title.trim(),
-            summary: draft.summary.trim() || null,
-            ...(coverUrl ? { cover_url: coverUrl } : {}),
-            cover_position: coverPosition,
-            status: "draft",
-          })
-          .eq("id", existingId)
-          .eq("author_profile_id", user.id)
-          .select("id")
-          .maybeSingle()
-      : await supabase
+      const slug = `${
+        draft.title
+          .trim()
+          .toLocaleLowerCase("tr-TR")
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, "") || "hikaye"
+      }-${Date.now()}`;
+      let coverUrl: string | null = null;
+      if (coverFile) {
+        const path = `${user.id}/${createUploadId()}-${coverFile.name.replace(/[^a-zA-Z0-9._-]/g, "-")}`;
+        const upload = await supabase.storage
+          .from("story-covers")
+          .upload(path, coverFile, {
+            contentType: coverFile.type,
+            upsert: false,
+          });
+        if (upload.error) {
+          setErrors([`Kapak yüklenemedi: ${upload.error.message}`]);
+          setSubmitting(false);
+          return;
+        }
+        coverUrl = supabase.storage.from("story-covers").getPublicUrl(path)
+          .data.publicUrl;
+      }
+      const existingId = window.localStorage.getItem(CLOUD_KEY);
+      let storyResult = existingId
+        ? await supabase
+            .from("stories")
+            .update({
+              title: draft.title.trim(),
+              summary: draft.summary.trim() || null,
+              ...(coverUrl ? { cover_url: coverUrl } : {}),
+              cover_position: coverPosition,
+              status: "draft",
+            })
+            .eq("id", existingId)
+            .eq("author_profile_id", user.id)
+            .select("id")
+            .maybeSingle()
+        : await supabase
+            .from("stories")
+            .insert({
+              author_profile_id: user.id,
+              title: draft.title.trim(),
+              slug,
+              summary: draft.summary.trim() || null,
+              cover_url: coverUrl,
+              cover_position: coverPosition,
+              status: "draft",
+            })
+            .select("id")
+            .single();
+      if (existingId && !storyResult.error && !storyResult.data) {
+        window.localStorage.removeItem(CLOUD_KEY);
+        storyResult = await supabase
           .from("stories")
           .insert({
             author_profile_id: user.id,
@@ -487,132 +547,118 @@ export default function StudioPage() {
           })
           .select("id")
           .single();
-    if (existingId && !storyResult.error && !storyResult.data) {
-      window.localStorage.removeItem(CLOUD_KEY);
-      storyResult = await supabase
-        .from("stories")
-        .insert({
-          author_profile_id: user.id,
-          title: draft.title.trim(),
-          slug,
-          summary: draft.summary.trim() || null,
-          cover_url: coverUrl,
-          cover_position: coverPosition,
-          status: "draft",
-        })
-        .select("id")
-        .single();
-    }
-    const story = storyResult.data;
-    const storyError = storyResult.error;
-    if (storyError || !story) {
-      setStatus("Hikâye kaydedilemedi");
-      setErrors([
-        storyError?.code === "42501"
-          ? "Bu hesap yazar yetkisine sahip değil."
-          : (storyError?.message ?? "Bilinmeyen veritabanı hatası."),
-      ]);
-      setSubmitting(false);
-      return;
-    }
-    const chunks = draft.content
-      .trim()
-      .split(/\s+/)
-      .reduce<string[]>((result, word) => {
-        const last = result.at(-1);
-        if (!last || last.split(/\s+/).length >= 250) result.push(word);
-        else result[result.length - 1] = `${last} ${word}`;
-        return result;
-      }, []);
-    if (existingId && story?.id === existingId) {
-      const { error: deleteError } = await supabase
-        .from("chapters")
-        .delete()
-        .eq("story_id", existingId);
-      if (deleteError) {
-        setStatus("Eski bölümler güncellenemedi");
-        setErrors([deleteError.message]);
+      }
+      const story = storyResult.data;
+      const storyError = storyResult.error;
+      if (storyError || !story) {
+        setStatus("Hikâye kaydedilemedi");
+        setErrors([
+          storyError?.code === "42501"
+            ? "Bu hesap yazar yetkisine sahip değil."
+            : (storyError?.message ?? "Bilinmeyen veritabanı hatası."),
+        ]);
         setSubmitting(false);
         return;
       }
-    }
-    for (const [chapterIndex, chapterDraft] of chapterDrafts.entries()) {
-      const chapterChunks =
-        chapterIndex === activeChapter
-          ? chunks
-          : chapterDraft.content
-              .trim()
-              .split(/\s+/)
-              .reduce<string[]>((result, word) => {
-                const last = result.at(-1);
-                if (!last || last.split(/\s+/).length >= 250) result.push(word);
-                else result[result.length - 1] = `${last} ${word}`;
-                return result;
-              }, []);
-      const { data: chapter, error: chapterError } = await supabase
-        .from("chapters")
-        .insert({
-          story_id: story.id,
-          title: chapterDraft.title.trim(),
-          position: chapterIndex + 1,
-          status: "draft",
-        })
-        .select("id")
-        .single();
-      if (chapterError || !chapter) {
-        setStatus("Bölüm kaydedilemedi");
-        setErrors([chapterError?.message ?? "Bölüm oluşturulamadı."]);
-        setSubmitting(false);
-        return;
-      }
-      if (chapterChunks.length) {
-        const { error: pagesError } = await supabase.from("pages").insert(
-          chapterChunks.map((content, index) => ({
-            chapter_id: chapter.id,
-            position: index + 1,
-            content,
-            status: "draft",
-          })),
-        );
-        if (pagesError) {
-          setStatus("Sayfalar kaydedilemedi");
-          setErrors([pagesError.message]);
+      const chunks = draft.content
+        .trim()
+        .split(/\s+/)
+        .reduce<string[]>((result, word) => {
+          const last = result.at(-1);
+          if (!last || last.split(/\s+/).length >= 250) result.push(word);
+          else result[result.length - 1] = `${last} ${word}`;
+          return result;
+        }, []);
+      if (existingId && story?.id === existingId) {
+        const { error: deleteError } = await supabase
+          .from("chapters")
+          .delete()
+          .eq("story_id", existingId);
+        if (deleteError) {
+          setStatus("Eski bölümler güncellenemedi");
+          setErrors([deleteError.message]);
           setSubmitting(false);
           return;
         }
       }
-    }
-    const { error: rightsError } = await supabase.from("story_rights").upsert(
-      {
-        story_id: story.id,
-        declaration_type: draft.declarationType,
-        rights_holder: draft.rightsHolder.trim(),
-        declaration_text: draft.declarationText.trim(),
-        declared_by: user.id,
-      },
-      { onConflict: "story_id" },
-    );
-    if (rightsError) {
-      setStatus("Telif kaydı oluşturulamadı");
-      setErrors([rightsError.message]);
+      for (const [chapterIndex, chapterDraft] of chapterDrafts.entries()) {
+        const chapterChunks =
+          chapterIndex === activeChapter
+            ? chunks
+            : chapterDraft.content
+                .trim()
+                .split(/\s+/)
+                .reduce<string[]>((result, word) => {
+                  const last = result.at(-1);
+                  if (!last || last.split(/\s+/).length >= 250)
+                    result.push(word);
+                  else result[result.length - 1] = `${last} ${word}`;
+                  return result;
+                }, []);
+        const { data: chapter, error: chapterError } = await supabase
+          .from("chapters")
+          .insert({
+            story_id: story.id,
+            title: chapterDraft.title.trim(),
+            position: chapterIndex + 1,
+            status: "draft",
+          })
+          .select("id")
+          .single();
+        if (chapterError || !chapter) {
+          setStatus("Bölüm kaydedilemedi");
+          setErrors([chapterError?.message ?? "Bölüm oluşturulamadı."]);
+          setSubmitting(false);
+          return;
+        }
+        if (chapterChunks.length) {
+          const { error: pagesError } = await supabase.from("pages").insert(
+            chapterChunks.map((content, index) => ({
+              chapter_id: chapter.id,
+              position: index + 1,
+              content,
+              status: "draft",
+            })),
+          );
+          if (pagesError) {
+            setStatus("Sayfalar kaydedilemedi");
+            setErrors([pagesError.message]);
+            setSubmitting(false);
+            return;
+          }
+        }
+      }
+      const { error: rightsError } = await supabase.from("story_rights").upsert(
+        {
+          story_id: story.id,
+          declaration_type: draft.declarationType,
+          rights_holder: draft.rightsHolder.trim(),
+          declaration_text: draft.declarationText.trim(),
+          declared_by: user.id,
+        },
+        { onConflict: "story_id" },
+      );
+      if (rightsError) {
+        setStatus("Telif kaydı oluşturulamadı");
+        setErrors([rightsError.message]);
+        setSubmitting(false);
+        return;
+      }
+      const { error: submitError } = await supabase.rpc(
+        "submit_story_for_review",
+        { story_id: story.id },
+      );
+      if (submitError) {
+        setStatus("İnceleme kuyruğuna eklenemedi");
+        setErrors([submitError.message]);
+        setSubmitting(false);
+        return;
+      }
+      window.localStorage.removeItem(KEY);
+      window.localStorage.removeItem(CLOUD_KEY);
+      setSubmission("İnceleme bekliyor");
+      setStatus("Gönderildi · insan incelemesi bekleniyor");
       setSubmitting(false);
-      return;
-    }
-    const { error: submitError } = await supabase.rpc(
-      "submit_story_for_review",
-      { story_id: story.id },
-    );
-    if (submitError) {
-      setStatus("İnceleme kuyruğuna eklenemedi");
-      setErrors([submitError.message]);
-      setSubmitting(false);
-      return;
-    }
-    window.localStorage.removeItem(KEY);
-    window.localStorage.removeItem(CLOUD_KEY);
-    setSubmission("İnceleme bekliyor");
-    setStatus("Gönderildi · insan incelemesi bekleniyor");
-    setSubmitting(false);
     } catch (error) {
       setStatus("Gönderim sırasında hata oluştu");
       setErrors([

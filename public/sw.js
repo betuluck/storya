@@ -1,4 +1,4 @@
-const C = "storya-stories-v1";
+const C = "storya-stories-v2";
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener("message", (e) => {
@@ -15,7 +15,7 @@ self.addEventListener("fetch", (e) => {
         x ||
         fetch(e.request)
           .then((r) => {
-            if (u.pathname.startsWith("/oku/"))
+            if (u.pathname.startsWith("/oku/") || u.pathname.includes("/rest/v1/"))
               caches.open(C).then((c) => c.put(e.request, r.clone()));
             return r;
           })
